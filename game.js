@@ -338,29 +338,52 @@ document.addEventListener('DOMContentLoaded', () => {
     initAuthoritativeGame(n, [{ seat: 0, name }]);
   };
 
+  const PeerCtor = () => window.Peer || window.peerjs?.Peer;
+  const peerCfg = {
+    config: {
+      iceServers: [
+        { urls: 'stun:https://google.com' },
+        { urls: 'stun:https://google.com' }
+      ]
+    }
+  };
+
   document.getElementById('hostBtn').onclick = () => {
-    if (typeof (window.Peer || window.peerjs?.Peer) !== 'function') { document.getElementById('lobbyStatus').textContent = 'PeerJS ni dosegljiv (brez interneta).'; return; }
+    const P = PeerCtor();
+    if (typeof P !== 'function') { document.getElementById('lobbyStatus').textContent = 'PeerJS ni dosegljiv.'; return; }
+    if (peer) { try { peer.destroy(); } catch (e) {} }
     role = 'host'; mySeat = 0; guestConns = [];
     const code = randomCode();
-    document.getElementById('roomCodeDisplay').textContent = code;
+    document.getElementById('roomCodeDisplay').textContent = '...';
+    document.getElementById('lobbyStatus').textContent = 'Registracija sobe...';
     document.getElementById('hostPanel').hidden = false;
     updateSeatList();
-    peer = new (window.Peer || window.peerjs.Peer)('lustik-' + code);
+
+    peer = new P('lustik-' + code, peerCfg);
+    peer.on('open', () => {
+      document.getElementById('roomCodeDisplay').textContent = code;
+      document.getElementById('lobbyStatus').textContent = 'Soba pripravljena! Deli kodo.';
+    });
+    peer.on('error', (err) => {
+      document.getElementById('lobbyStatus').textContent = 'Napaka sobe: ' + err.type;
+    });
     peer.on('connection', (conn) => {
-      conn.on('data', (msg) => {
-        if (msg.type === 'HELLO') {
-          const maxSeats = parseInt(document.getElementById('modeSelect').value);
-          const taken = new Set([0, ...guestConns.map(g => g.seat)]);
-          let seat = -1;
-          for (let s = 1; s < maxSeats; s++) if (!taken.has(s)) { seat = s; break; }
-          if (seat === -1) { conn.close(); return; }
-          guestConns.push({ seat, name: msg.name || `Igralec ${seat + 1}`, conn });
-          conn.send({ type: 'WELCOME', seat });
-          updateSeatList();
-        } else if (msg.type === 'ACTION') {
-          const g = guestConns.find(x => x.conn === conn);
-          if (g) handleAction(g.seat, msg.action);
-        }
+      conn.on('open', () => {
+        conn.on('data', (msg) => {
+          if (msg.type === 'HELLO') {
+            const maxSeats = parseInt(document.getElementById('modeSelect').value);
+            const taken = new Set([0, ...guestConns.map(g => g.seat)]);
+            let seat = -1;
+            for (let s = 1; s < maxSeats; s++) if (!taken.has(s)) { seat = s; break; }
+            if (seat === -1) { conn.close(); return; }
+            guestConns.push({ seat, name: msg.name || `Igralec ${seat + 1}`, conn });
+            conn.send({ type: 'WELCOME', seat });
+            updateSeatList();
+          } else if (msg.type === 'ACTION') {
+            const g = guestConns.find(x => x.conn === conn);
+            if (g) handleAction(g.seat, msg.action);
+          }
+        });
       });
     });
   };
@@ -372,18 +395,32 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   document.getElementById('joinBtn').onclick = () => {
+    const P = PeerCtor();
     const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
-    if (code.length !== 4 || typeof (window.Peer || window.peerjs?.Peer) !== 'function') return;
+    if (code.length !== 4 || typeof P !== 'function') {
+      document.getElementById('lobbyStatus').textContent = 'Vpiši 4-črkovno kodo sobe.';
+      return;
+    }
+    if (peer) { try { peer.destroy(); } catch (e) {} }
     role = 'client';
     document.getElementById('lobbyStatus').textContent = `Povezovanje v sobo ${code}...`;
-    peer = new (window.Peer || window.peerjs.Peer)();
+    peer = new P(undefined, peerCfg);
     peer.on('open', () => {
-      hostConn = peer.connect('lustik-' + code);
-      hostConn.on('open', () => hostConn.send({ type: 'HELLO', name: document.getElementById('playerName').value.trim() || 'Gost' }));
+      hostConn = peer.connect('lustik-' + code, { reliable: true });
+      hostConn.on('open', () => {
+        document.getElementById('lobbyStatus').textContent = 'Povezan! Pošiljam ime...';
+        hostConn.send({ type: 'HELLO', name: document.getElementById('playerName').value.trim() || 'Gost' });
+      });
       hostConn.on('data', (msg) => {
         if (msg.type === 'WELCOME') { mySeat = msg.seat; document.getElementById('lobbyStatus').textContent = 'Povezan! Čakam gostitelja...'; }
         else if (msg.type === 'STATE') { G = msg.state; renderView(G); }
       });
+      hostConn.on('error', (err) => {
+        document.getElementById('lobbyStatus').textContent = 'Napaka povezave: ' + err.type;
+      });
+    });
+    peer.on('error', (err) => {
+      document.getElementById('lobbyStatus').textContent = 'Soba ni najdena (' + err.type + ')';
     });
   };
 
