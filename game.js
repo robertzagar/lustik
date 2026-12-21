@@ -339,13 +339,13 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   document.getElementById('hostBtn').onclick = () => {
-    if (typeof Peer !== 'function') { document.getElementById('lobbyStatus').textContent = 'PeerJS ni dosegljiv (brez interneta).'; return; }
+    if (typeof (window.Peer || window.peerjs?.Peer) !== 'function') { document.getElementById('lobbyStatus').textContent = 'PeerJS ni dosegljiv (brez interneta).'; return; }
     role = 'host'; mySeat = 0; guestConns = [];
     const code = randomCode();
     document.getElementById('roomCodeDisplay').textContent = code;
     document.getElementById('hostPanel').hidden = false;
     updateSeatList();
-    peer = new Peer('lustik-' + code);
+    peer = new (window.Peer || window.peerjs.Peer)('lustik-' + code);
     peer.on('connection', (conn) => {
       conn.on('data', (msg) => {
         if (msg.type === 'HELLO') {
@@ -373,10 +373,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('joinBtn').onclick = () => {
     const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
-    if (code.length !== 4 || typeof Peer !== 'function') return;
+    if (code.length !== 4 || typeof (window.Peer || window.peerjs?.Peer) !== 'function') return;
     role = 'client';
     document.getElementById('lobbyStatus').textContent = `Povezovanje v sobo ${code}...`;
-    peer = new Peer();
+    peer = new (window.Peer || window.peerjs.Peer)();
     peer.on('open', () => {
       hostConn = peer.connect('lustik-' + code);
       hostConn.on('open', () => hostConn.send({ type: 'HELLO', name: document.getElementById('playerName').value.trim() || 'Gost' }));
