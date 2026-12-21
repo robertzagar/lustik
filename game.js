@@ -5,9 +5,10 @@ const cardPts = (c) => (c.rank === '10' || c.rank === 'A') ? 10 : 0;
 
 let role = 'solo'; // 'solo' | 'host' | 'client'
 let mySeat = 0;
-let peer = null;
-let guestConns = [];
-let hostConn = null;
+let mqttClient = null;
+let roomTopic = '';
+let myClientId = 'p_' + Math.random().toString(36).slice(2, 9);
+let guestList = [];
 let aiTimer = null;
 
 let G = null; // Authoritative game state on host/solo, or sanitized view on client
@@ -220,9 +221,9 @@ function sanitizeForSeat(seat) {
 }
 
 function syncAndRender() {
-  if (role === 'host') {
-    guestConns.forEach(g => {
-      if (g.conn.open) g.conn.send({ type: 'STATE', state: sanitizeForSeat(g.seat) });
+  if (role === 'host' && mqttClient?.connected) {
+    guestList.forEach(g => {
+      mqttClient.publish(roomTopic + '/to/' + g.id, JSON.stringify({ type: 'STATE', state: sanitizeForSeat(g.seat) }));
     });
   }
   renderView(role === 'client' ? G : sanitizeForSeat(mySeat));
@@ -310,7 +311,7 @@ function renderView(V) {
 }
 
 function dispatchAction(action) {
-  if (role === 'client' && hostConn?.open) hostConn.send({ type: 'ACTION', action });
+  if (role === 'client' && mqttClient?.connected) mqttClient.publish(roomTopic + '/host', JSON.stringify({ type: 'ACTION', id: myClientId, action }));
   else handleAction(mySeat, action);
 }
 
@@ -324,7 +325,7 @@ function updateSeatList() {
   const myName = document.getElementById('playerName').value.trim() || 'Gostitelj';
   const lines = [`<div>1. ${myName} (Gostitelj)</div>`];
   for (let s = 1; s < n; s++) {
-    const g = guestConns.find(x => x.seat === s);
+    const g = guestList.find(x => x.seat === s);
     lines.push(`<div>${s + 1}. ${g ? g.name + ' (Povezan)' : 'Prosto (AI bot)'}</div>`);
   }
   document.getElementById('seatList').innerHTML = lines.join('');
@@ -338,91 +339,81 @@ document.addEventListener('DOMContentLoaded', () => {
     initAuthoritativeGame(n, [{ seat: 0, name }]);
   };
 
-  const PeerCtor = () => window.Peer || window.peerjs?.Peer;
-  const peerCfg = {
-    config: {
-      iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-        { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
-      ]
-    }
-  };
+  const brokerUrl = 'wss://' + 'broker.emqx' + '.io:8084/mqtt';
 
   document.getElementById('hostBtn').onclick = () => {
-    const P = PeerCtor();
-    if (typeof P !== 'function') { document.getElementById('lobbyStatus').textContent = 'PeerJS ni dosegljiv.'; return; }
-    if (peer) { try { peer.destroy(); } catch (e) {} }
-    role = 'host'; mySeat = 0; guestConns = [];
+    if (typeof mqtt === 'undefined') { document.getElementById('lobbyStatus').textContent = 'MQTT ni naložen.'; return; }
+    if (mqttClient) { try { mqttClient.end(true); } catch (e) {} }
+    role = 'host'; mySeat = 0; guestList = [];
     const code = randomCode();
+    roomTopic = 'lustik/v1/' + code;
     document.getElementById('roomCodeDisplay').textContent = '...';
-    document.getElementById('lobbyStatus').textContent = 'Registracija sobe...';
+    document.getElementById('lobbyStatus').textContent = 'Odpiranje sobe...';
     document.getElementById('hostPanel').hidden = false;
     updateSeatList();
 
-    peer = new P('lustik-' + code, peerCfg);
-    peer.on('open', () => {
+    mqttClient = mqtt.connect(brokerUrl);
+    mqttClient.on('connect', () => {
+      mqttClient.subscribe(roomTopic + '/host');
       document.getElementById('roomCodeDisplay').textContent = code;
-      document.getElementById('lobbyStatus').textContent = 'Soba pripravljena! Deli kodo.';
+      document.getElementById('lobbyStatus').textContent = 'Soba odprta! Deli kodo.';
     });
-    peer.on('error', (err) => {
-      document.getElementById('lobbyStatus').textContent = 'Napaka sobe: ' + err.type;
+    mqttClient.on('error', () => {
+      document.getElementById('lobbyStatus').textContent = 'Napaka povezave s strežnikom.';
     });
-    peer.on('connection', (conn) => {
-      conn.on('open', () => {
-        conn.on('data', (msg) => {
-          if (msg.type === 'HELLO') {
-            const maxSeats = parseInt(document.getElementById('modeSelect').value);
-            const taken = new Set([0, ...guestConns.map(g => g.seat)]);
+    mqttClient.on('message', (topic, payload) => {
+      try {
+        const msg = JSON.parse(payload.toString());
+        if (msg.type === 'HELLO') {
+          const maxSeats = parseInt(document.getElementById('modeSelect').value);
+          let existing = guestList.find(g => g.id === msg.id);
+          if (!existing) {
+            const taken = new Set([0, ...guestList.map(g => g.seat)]);
             let seat = -1;
             for (let s = 1; s < maxSeats; s++) if (!taken.has(s)) { seat = s; break; }
-            if (seat === -1) { conn.close(); return; }
-            guestConns.push({ seat, name: msg.name || `Igralec ${seat + 1}`, conn });
-            conn.send({ type: 'WELCOME', seat });
+            if (seat === -1) return;
+            existing = { id: msg.id, seat, name: msg.name || `Igralec ${seat + 1}` };
+            guestList.push(existing);
             updateSeatList();
-          } else if (msg.type === 'ACTION') {
-            const g = guestConns.find(x => x.conn === conn);
-            if (g) handleAction(g.seat, msg.action);
           }
-        });
-      });
+          mqttClient.publish(roomTopic + '/to/' + existing.id, JSON.stringify({ type: 'WELCOME', seat: existing.seat }));
+        } else if (msg.type === 'ACTION') {
+          const g = guestList.find(x => x.id === msg.id);
+          if (g) handleAction(g.seat, msg.action);
+        }
+      } catch (e) {}
     });
   };
 
   document.getElementById('startMultiBtn').onclick = () => {
     const n = parseInt(document.getElementById('modeSelect').value);
     const myName = document.getElementById('playerName').value.trim() || 'Gostitelj';
-    initAuthoritativeGame(n, [{ seat: 0, name: myName }, ...guestConns.map(g => ({ seat: g.seat, name: g.name }))]);
+    initAuthoritativeGame(n, [{ seat: 0, name: myName }, ...guestList.map(g => ({ seat: g.seat, name: g.name }))]);
   };
 
   document.getElementById('joinBtn').onclick = () => {
-    const P = PeerCtor();
     const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
-    if (code.length !== 4 || typeof P !== 'function') {
+    if (code.length !== 4 || typeof mqtt === 'undefined') {
       document.getElementById('lobbyStatus').textContent = 'Vpiši 4-črkovno kodo sobe.';
       return;
     }
-    if (peer) { try { peer.destroy(); } catch (e) {} }
+    if (mqttClient) { try { mqttClient.end(true); } catch (e) {} }
     role = 'client';
+    roomTopic = 'lustik/v1/' + code;
     document.getElementById('lobbyStatus').textContent = `Povezovanje v sobo ${code}...`;
-    peer = new P(undefined, peerCfg);
-    peer.on('open', () => {
-      hostConn = peer.connect('lustik-' + code, { reliable: true, serialization: 'json' });
-      hostConn.on('iceStateChanged', (st) => { document.getElementById('lobbyStatus').textContent = 'Stanje povezave: ' + st; });
-      hostConn.on('open', () => {
-        document.getElementById('lobbyStatus').textContent = 'Povezan! Pošiljam ime...';
-        hostConn.send({ type: 'HELLO', name: document.getElementById('playerName').value.trim() || 'Gost' });
-      });
-      hostConn.on('data', (msg) => {
+    mqttClient = mqtt.connect(brokerUrl);
+    mqttClient.on('connect', () => {
+      mqttClient.subscribe(roomTopic + '/to/' + myClientId);
+      mqttClient.publish(roomTopic + '/host', JSON.stringify({
+        type: 'HELLO', id: myClientId, name: document.getElementById('playerName').value.trim() || 'Gost'
+      }));
+    });
+    mqttClient.on('message', (topic, payload) => {
+      try {
+        const msg = JSON.parse(payload.toString());
         if (msg.type === 'WELCOME') { mySeat = msg.seat; document.getElementById('lobbyStatus').textContent = 'Povezan! Čakam gostitelja...'; }
         else if (msg.type === 'STATE') { G = msg.state; renderView(G); }
-      });
-      hostConn.on('error', (err) => {
-        document.getElementById('lobbyStatus').textContent = 'Napaka povezave: ' + err.type;
-      });
-    });
-    peer.on('error', (err) => {
-      document.getElementById('lobbyStatus').textContent = 'Soba ni najdena (' + err.type + ')';
+      } catch (e) {}
     });
   };
 
