@@ -341,10 +341,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const PeerCtor = () => window.Peer || window.peerjs?.Peer;
   const peerCfg = {
     config: {
-      iceServers: [
-        { urls: 'stun:https://google.com' },
-        { urls: 'stun:https://google.com' }
-      ]
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }]
     }
   };
 
@@ -406,7 +403,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('lobbyStatus').textContent = `Povezovanje v sobo ${code}...`;
     peer = new P(undefined, peerCfg);
     peer.on('open', () => {
-      hostConn = peer.connect('lustik-' + code, { reliable: true });
+      hostConn = peer.connect('lustik-' + code, { reliable: true, serialization: 'json' });
+      hostConn.on('iceStateChanged', (st) => { document.getElementById('lobbyStatus').textContent = 'Stanje povezave: ' + st; });
       hostConn.on('open', () => {
         document.getElementById('lobbyStatus').textContent = 'Povezan! Pošiljam ime...';
         hostConn.send({ type: 'HELLO', name: document.getElementById('playerName').value.trim() || 'Gost' });
