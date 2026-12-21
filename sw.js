@@ -1,5 +1,5 @@
-const CACHE = "lustik-pwa-v4";
-const ASSETS = ["./", "./index.html", "./style.css?v=3", "./game.js?v=4", "./peerjs.min.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const CACHE = "lustik-pwa-v5";
+const ASSETS = ["./", "./index.html", "./style.css?v=3", "./game.js?v=5", "./peerjs.min.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(ASSETS.map(u => c.add(u)))));
