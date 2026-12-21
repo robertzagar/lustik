@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Luštik — Slovenska igra s kartami</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./style.css?v=1">
+</head>
+<body>
+  <div id="lobbyScreen">
+    <div class="lobby-card">
+      <h1>♠ Luštik ♦</h1>
+      <p class="subtitle">7 pobere vse • 10 in As = 10 t. • Zadnji štih +10 t.</p>
+      <label>Način igre:
+        <select id="modeSelect">
+          <option value="2">1 vs 1 (2 igralca)</option>
+          <option value="3">1 vs 1 vs 1 (3 igralci)</option>
+          <option value="4">2 vs 2 (4 igralci — ekipe)</option>
+        </select>
+      </label>
+      <label>Tvoje ime:
+        <input type="text" id="playerName" value="Igralec 1" maxlength="14">
+      </label>
+      <button type="button" id="soloBtn" class="btn-primary">Igraj proti AI</button>
+      <hr>
+      <button type="button" id="hostBtn">Ustvari Wi-Fi sobo</button>
+      <div id="hostPanel" hidden>
+        <div class="room-box">Koda sobe: <strong id="roomCodeDisplay">----</strong></div>
+        <div id="seatList"></div>
+        <button type="button" id="startMultiBtn" class="btn-primary">Začni igro (ostale dopolni AI)</button>
+      </div>
+      <div class="join-row">
+        <input type="text" id="joinCodeInput" placeholder="Koda sobe (4 črke)" maxlength="4">
+        <button type="button" id="joinBtn">Pridruži se</button>
+      </div>
+      <div id="lobbyStatus"></div>
+      <button type="button" id="installBtn" hidden>Namesti aplikacijo</button>
+    </div>
+  </div>
+
+  <div id="gameScreen" hidden>
+    <div id="scoreBar"></div>
+    <div id="opponentsArea"></div>
+    <div id="tableArea">
+      <div id="leadRankBadge">Začetek štiha</div>
+      <div id="trickCards"></div>
+      <div id="trickWinnerInfo"></div>
+      <button type="button" id="passTrickBtn" hidden>Poberi / Končaj štih</button>
+    </div>
+    <div id="turnStatus"></div>
+    <div id="playerHand"></div>
+    <div class="bottom-bar">
+      <button type="button" id="lustikBtn" hidden>LUŠTIK! (4 enake)</button>
+      <button type="button" id="exitBtn">Meni</button>
+    </div>
+    <div id="roundOverBanner" hidden>
+      <h2 id="winnerTitle"></h2>
+      <p id="finalScoresText"></p>
+      <button type="button" id="newRoundBtn" class="btn-primary">Nova runda</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com"></script>
+  <script src="./game.js?v=1"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Luštik (Sedmica) — Slovenska igra s kartami (PWA + WebRTC)
+
+Tradicionalna slovenska igra s kartami **Luštik** (*Sedmica*) za mobilne telefone in brskalnike, s podporo za samostojno igro proti umetni inteligenci ter večigralski način preko Wi-Fi omrežja ali interneta (WebRTC / PeerJS).
+
+### ✨ Pravila in funkcije
+* **Pravila igre Luštik:**
+  * Kup 32 kart (`7, 8, 9, 10, J, Q, K, A` v 4 barvah; v načinu 3 igralcev se odstranita `8♠` in `8♣`).
+  * **Sedmica (`7`) pobere vse**, enaka vrednost pobere enako vrednost.
+  * **Točkovanje (90 točk):** Vsaka **10** in **As** prineseta **10 točk**, zadnji štih pa dodatnih **10 točk**.
+  * **Luštik (takojšnja zmaga):** Štiri enake karte v roki (`4×`) prinesejo takojšnjo zmago (`90 : 0`).
+* **Načini igre:** `1 vs 1`, `1 vs 1 vs 1` ter `2 vs 2` (ekipno).
+* **Večigralski način brez strežnika:** Gostitelj ustvari 4-črkovno kodo sobe, drugi igralci pa se pridružijo neposredno s svojega telefona.
+
+### 🚀 Igraj in namesti
+1. Odpri **[https://robertzagar.github.io/lustik/](https://robertzagar.github.io/lustik/)** v brskalniku Chrome na telefonu.
+2. Tapni **Namesti aplikacijo** (ali meni Chrome → **Namesti aplikacijo**).
+
+---
+
+### 🤖 Built with a 100% Local Multi-Agent AI Pipeline
+Scaffolded and verified using a self-hosted local AI pipeline on Debian Linux (`n8n` + `Ollama` with `qwen3:14b`, `devstral-small-2:24b`, and `qwen2.5-coder:14b`).

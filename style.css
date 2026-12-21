@@ -1,0 +1,55 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0d1412; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; height: 100dvh; overflow: hidden; user-select: none; }
+[hidden] { display: none !important; }
+#lobbyScreen { height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 14px; overflow-y: auto; }
+.lobby-card { background: #13261e; border: 1px solid #244738; border-radius: 14px; padding: 18px; width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 10px; }
+.lobby-card h1 { text-align: center; color: #ffd700; font-size: 26px; }
+.subtitle { text-align: center; font-size: 12px; color: #94a3b8; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+input, select { background: #0d1412; color: #fff; border: 1px solid #2d5946; border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+button { background: #1e3b2f; color: #f1f5f9; border: 1px solid #32634f; border-radius: 8px; padding: 10px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+button:active { transform: scale(0.97); }
+.btn-primary { background: #00b853; border-color: #00e676; color: #05140c; }
+.join-row { display: flex; gap: 8px; }
+.join-row input { flex: 1; text-transform: uppercase; }
+.room-box { background: #0d1412; padding: 8px; border-radius: 8px; text-align: center; font-size: 16px; color: #ffd700; }
+#seatList { font-size: 13px; display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+#lobbyStatus { font-size: 13px; color: #ffd700; text-align: center; min-height: 18px; }
+hr { border: none; border-top: 1px solid #244738; margin: 4px 0; }
+
+#gameScreen { height: 100dvh; display: flex; flex-direction: column; justify-content: space-between; }
+#scoreBar { background: #13261e; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; border-bottom: 1px solid #244738; }
+#opponentsArea { display: flex; justify-content: space-around; gap: 6px; padding: 8px; }
+.opp-box { background: #13261e; border: 2px solid #244738; border-radius: 10px; padding: 6px 10px; text-align: center; font-size: 12px; flex: 1; }
+.opp-box.active { border-color: #ffd700; box-shadow: 0 0 10px rgba(255,215,0,0.3); }
+#tableArea { flex: 1; margin: 4px 10px; background: #13261e; border: 2px solid #244738; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; }
+#leadRankBadge { background: #0d1412; color: #ffd700; padding: 4px 12px; border-radius: 12px; font-size: 13px; font-weight: 700; }
+#trickCards { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; min-height: 92px; align-items: center; }
+#trickWinnerInfo { font-size: 12px; color: #a7f3d0; min-height: 16px; }
+#passTrickBtn { background: #ffd700; color: #0d1412; border: none; padding: 8px 16px; font-size: 14px; }
+#turnStatus { text-align: center; font-size: 14px; font-weight: 700; color: #ffd700; padding: 4px; }
+#playerHand { display: flex; justify-content: center; gap: 8px; padding: 6px 10px; min-height: 108px; }
+.card { width: 68px; height: 98px; background: #ffffff; color: #111827; border-radius: 9px; border: 2px solid #cbd5e1; display: flex; flex-direction: column; justify-content: space-between; padding: 6px; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,0.45); cursor: pointer; }
+.card.red { color: #dc2626; }
+.card.playable { border-color: #ffd700; transform: translateY(-4px); }
+.card .top { font-size: 16px; line-height: 1; }
+.card .mid { font-size: 26px; text-align: center; line-height: 1; }
+.card .bot { font-size: 11px; text-align: right; color: #475569; }
+.bottom-bar { display: flex; justify-content: center; gap: 10px; padding: 6px 10px 12px; }
+#lustikBtn { background: #ffd700; color: #0d1412; border: none; animation: pulse 1s infinite alternate; }
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.05); } }
+#roundOverBanner { position: fixed; inset: 0; background: rgba(13,20,18,0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; text-align: center; z-index: 100; }
+#roundOverBanner h2 { color: #ffd700; font-size: 26px; }
+
+#trickCards { gap: 0; padding-left: 18px; }
+.trick-item { margin-left: -18px; transition: transform 0.2s; text-align: center; }
+.trick-item:first-child { margin-left: 0; }
+.trick-item .player-tag { font-size: 11px; font-weight: 700; margin-top: 3px; padding: 1px 6px; border-radius: 6px; background: rgba(13,20,18,0.85); }
+.seat-0 .card, .opp-box.seat-0 { border-color: #ffd700 !important; border-width: 3px; }
+.seat-1 .card, .opp-box.seat-1 { border-color: #38bdf8 !important; border-width: 3px; }
+.seat-2 .card, .opp-box.seat-2 { border-color: #fb7185 !important; border-width: 3px; }
+.seat-3 .card, .opp-box.seat-3 { border-color: #c084fc !important; border-width: 3px; }
+.seat-0 .player-tag { color: #ffd700; }
+.seat-1 .player-tag { color: #38bdf8; }
+.seat-2 .player-tag { color: #fb7185; }
+.seat-3 .player-tag { color: #c084fc; }
