@@ -17,5 +17,5 @@ Tradicionalna slovenska igra s kartami **Luštik** (*Sedmica*) za mobilne telefo
 
 ---
 
-### 🤖 Built with a 100% Local Multi-Agent AI Pipeline
-Scaffolded and verified using a self-hosted local AI pipeline on Debian Linux (`n8n` + `Ollama` with `qwen3:14b`, `devstral-small-2:24b`, and `qwen2.5-coder:14b`).
+### 🛠️ Razvoj
+Začetna zasnova igre je bila ustvarjena s pomočjo lokalnega AI, nato pa močno nadgrajena z naprednejšim verjetnostnim 1v1 računalniškim nasprotnikom, vizualnim razkritjem kart ob Luštiku in izboljšano mobilno PWA izkušnjo.
