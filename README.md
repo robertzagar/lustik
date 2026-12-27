@@ -19,3 +19,5 @@ Tradicionalna slovenska igra s kartami **Luštik** (*Sedmica*) za mobilne telefo
 
 ### 🛠️ Razvoj
 Začetna zasnova igre je bila ustvarjena s pomočjo lokalnega AI, nato pa močno nadgrajena z **večigralskim načinom v realnem času (s 4-črkovno kodo sobe)**, naprednejšim verjetnostnim 1v1 računalniškim nasprotnikom, vizualnim razkritjem kart ob Luštiku ter izboljšano mobilno PWA izkušnjo.
+
+[![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/robertzagar)
