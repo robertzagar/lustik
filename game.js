@@ -35,7 +35,7 @@ function initAuthoritativeGame(numPlayers, humanSeats) {
     const h = humanSeats.find(x => x.seat === i);
     players.push({
       seat: i,
-      name: h ? h.name : `AI ${i + 1}`,
+      name: h ? h.name : (numPlayers === 2 ? 'Računalnik' : `Računalnik ${i + 1}`),
       isAI: !h,
       team: numPlayers === 4 ? (i % 2 === 0 ? 'A' : 'B') : String(i),
       hand: deck.splice(0, 4),
@@ -53,7 +53,8 @@ function initAuthoritativeGame(numPlayers, humanSeats) {
     winnerSeat: 0,
     awaitingLeadDecision: false,
     roundOver: false,
-    winMessage: ''
+    winMessage: '',
+    seenCards: []
   };
   syncAndRender();
 }
@@ -75,6 +76,8 @@ function handleAction(seat, action) {
 
   if (action.type === 'LUSTIK' && hasLustik(p.hand)) {
     G.roundOver = true;
+    G.lustikWinnerName = p.name;
+    G.lustikCards = p.hand.map(c => ({ ...c }));
     G.winMessage = `LUŠTIK! ${p.name} ima 4× ${p.hand[0].rank} (90 : 0)!`;
     p.points = 90;
     syncAndRender();
@@ -144,6 +147,8 @@ function finishTrick(immediate = false) {
 
 function collectTrickNow() {
   if (!G || !G.resolvingTrick) return;
+  if (!G.seenCards) G.seenCards = [];
+  G.trick.forEach(item => { if (!G.seenCards.includes(item.card.id)) G.seenCards.push(item.card.id); });
   G.trick = [];
   G.leadRank = null;
   G.resolvingTrick = false;
@@ -165,6 +170,17 @@ function collectTrickNow() {
   syncAndRender();
 }
 
+function probOpponentHasTarget(unknownTotal, targetCount, oppHandCount) {
+  if (targetCount <= 0 || oppHandCount <= 0 || unknownTotal <= 0) return 0;
+  if (targetCount > unknownTotal - oppHandCount) return 1;
+  // Hipergeometrična verjetnost: P(vsaj 1 ciljna karta v nasprotnikovi roki)
+  let pNone = 1.0;
+  for (let i = 0; i < oppHandCount; i++) {
+    pNone *= (unknownTotal - targetCount - i) / (unknownTotal - i);
+  }
+  return Math.max(0, Math.min(1, 1 - pNone));
+}
+
 function runAITurnIfNeeded() {
   clearTimeout(aiTimer);
   if (!G || G.roundOver || G.resolvingTrick || role === 'client') return;
@@ -173,13 +189,43 @@ function runAITurnIfNeeded() {
 
   aiTimer = setTimeout(() => {
     if (hasLustik(cur.hand)) { handleAction(cur.seat, { type: 'LUSTIK' }); return; }
+
+    // Zberi vse znane karte (odigrane v prejšnjih štihih + na mizi + v AI roki)
+    const known = new Set(G.seenCards || []);
+    G.trick.forEach(x => known.add(x.card.id));
+    cur.hand.forEach(c => known.add(c.id));
+
+    const totalCards = G.numPlayers === 3 ? 30 : 32;
+    const unknownTotal = Math.max(1, totalCards - known.size);
+    const opp = G.players.find(p => p.seat !== cur.seat);
+    const oppHandCount = opp ? opp.hand.length : 4;
+
+    // Preštej nepoznane sedmice (7) in nepoznane karte vsake vrednosti
+    const unseenSevens = SUITS.filter(s => !known.has('7' + s)).length;
+    const unseenByRank = {};
+    for (const r of RANKS) {
+      let cnt = 0;
+      for (const s of SUITS) {
+        if (G.numPlayers === 3 && r === '8' && (s === '♠' || s === '♣')) continue;
+        if (!known.has(r + s)) cnt++;
+      }
+      unseenByRank[r] = cnt;
+    }
+
     const trickPts = G.trick.reduce((s, x) => s + cardPts(x.card), 0);
     const isLast = G.deck.length === 0 && cur.hand.length === 1;
+    const effectivePts = trickPts + (isLast ? 10 : 0);
+    // Majhen človeški faktor (~16 %): AI občasno tvega ali rahlo podceni verjetnost, da ni robotsko nezmotljiv
+    const humanSlip = Math.random() < 0.16;
 
+    // --- FAZA 1: AI odloča, ali bo nadaljeval štih (awaitingLeadDecision) ---
     if (G.awaitingLeadDecision) {
       const hitters = cur.hand.filter(c => canBeatLead(c, G.leadRank));
-      if (hitters.length > 0 && (trickPts >= 10 || isLast)) {
-        const pick = hitters.find(c => c.rank !== '7') || hitters[0];
+      const oppWinning = G.winnerSeat !== cur.seat;
+      if (hitters.length > 0 && oppWinning && (effectivePts >= 10 || (humanSlip && Math.random() < 0.35))) {
+        // Raje uporabi ujemajočo karto kot dragoceno sedmico (razen če s 7 rešuje 20+ točk)
+        const nonSeven = hitters.filter(c => c.rank !== '7');
+        const pick = nonSeven[0] || hitters[0];
         handleAction(cur.seat, { type: 'PLAY', cardId: pick.id });
       } else {
         handleAction(cur.seat, { type: 'PASS' });
@@ -187,23 +233,99 @@ function runAITurnIfNeeded() {
       return;
     }
 
+    // Preštej pare/trojčke v roki AI-ja
+    const handCounts = {};
+    cur.hand.forEach(c => { handCounts[c.rank] = (handCounts[c.rank] || 0) + 1; });
+
+    // --- FAZA 2: AI začenja nov štih (lead) ---
     if (G.trick.length === 0) {
-      const nonPoints = cur.hand.filter(c => cardPts(c) === 0 && c.rank !== '7');
-      const pick = nonPoints[0] || cur.hand.find(c => c.rank !== '7') || cur.hand[0];
-      handleAction(cur.seat, { type: 'PLAY', cardId: pick.id });
+      const nonSevens = cur.hand.filter(c => c.rank !== '7');
+      const candidates = nonSevens.length > 0 ? nonSevens : cur.hand;
+
+      // Oceni vsako karto glede na verjetnost, da jo ima nasprotnik, in možnost za vabo s parom
+      let bestCard = candidates[0];
+      let bestScore = -999;
+
+      for (const c of candidates) {
+        const copiesInHand = handCounts[c.rank] || 1;
+        const pOppMatch = probOpponentHasTarget(unknownTotal, unseenByRank[c.rank] || 0, oppHandCount);
+        const pOppSeven = probOpponentHasTarget(unknownTotal, unseenSevens, oppHandCount);
+        let score = 0;
+
+        if (cardPts(c) === 0) {
+          score += 25;
+          // Če ima AI par ali trojček te vrednosti, je to odlična vaba za 2. krog!
+          if (copiesInHand >= 2) score += 18;
+          // Raje odigra vrednost, kjer je manj kart zunaj (manjša verjetnost, da jo imaš)
+          score -= pOppMatch * 12;
+        } else {
+          // Točkovno karto (10 ali A) vodi le, če ima varovalo (7 ali par) ali je verjetnost prevzema nizka
+          const hasBackup = cur.hand.some(x => x.rank === '7') || copiesInHand >= 2;
+          score -= 20;
+          if (hasBackup && pOppSeven < 0.45) score += 22;
+          else if (humanSlip) score += 12;
+          else score -= (pOppMatch + pOppSeven) * 25;
+        }
+
+        // Dodaj majhen naključni šum za raznolikost igre
+        score += (Math.random() - 0.5) * 6;
+        if (score > bestScore) {
+          bestScore = score;
+          bestCard = c;
+        }
+      }
+
+      handleAction(cur.seat, { type: 'PLAY', cardId: bestCard.id });
       return;
     }
 
+    // --- FAZA 3: AI odgovarja na nasprotnikovo karto ---
     const sameRank = cur.hand.filter(c => c.rank === G.leadRank);
     const sevens = cur.hand.filter(c => c.rank === '7');
-    if (sameRank.length > 0 && (trickPts >= 10 || isLast || cardPts(sameRank[0]) === 0)) {
-      handleAction(cur.seat, { type: 'PLAY', cardId: sameRank[0].id });
-    } else if (sevens.length > 0 && (trickPts >= 10 || isLast)) {
-      handleAction(cur.seat, { type: 'PLAY', cardId: sevens[0].id });
-    } else {
-      const dump = cur.hand.filter(c => cardPts(c) === 0 && c.rank !== '7')[0] || cur.hand.find(c => c.rank !== '7') || cur.hand[0];
-      handleAction(cur.seat, { type: 'PLAY', cardId: dump.id });
+    const pOppSeven = probOpponentHasTarget(unknownTotal, unseenSevens, oppHandCount);
+    const pOppLead = probOpponentHasTarget(unknownTotal, unseenByRank[G.leadRank] || 0, oppHandCount);
+
+    // 1. Če so v štihu točke (10+) ali zadnji štih (+10), se bori za štih!
+    if (effectivePts >= 10) {
+      if (sameRank.length > 0) {
+        // Če je malo verjetno, da imaš še eno isto karto ali 7, pobij z ujemajočo
+        if (pOppLead < 0.55 || sevens.length === 0 || humanSlip) {
+          handleAction(cur.seat, { type: 'PLAY', cardId: sameRank[0].id });
+          return;
+        }
+      }
+      if (sevens.length > 0) {
+        handleAction(cur.seat, { type: 'PLAY', cardId: sevens[0].id });
+        return;
+      }
     }
+
+    // 2. Če v štihu še ni točk (0 t.):
+    //    - Nikoli ne zapravi 7 za 0 točk (razen redke človeške napake)
+    //    - Ujemajočo karto brez točk uporabi za prevzem pobude, če je verjetnost protinapada nizka
+    if (sameRank.length > 0 && cardPts(sameRank[0]) === 0) {
+      if (pOppSeven < 0.48 || (handCounts[G.leadRank] || 0) >= 2 || humanSlip) {
+        handleAction(cur.seat, { type: 'PLAY', cardId: sameRank[0].id });
+        return;
+      }
+    }
+    if (sevens.length > 0 && humanSlip && Math.random() < 0.25) {
+      handleAction(cur.seat, { type: 'PLAY', cardId: sevens[0].id });
+      return;
+    }
+
+    // 3. Odvrzi najvarnejšo karto (najprej brez točk, osamljeno karto, ki se ne ujema z ničemer)
+    const dumpPool = cur.hand.filter(c => cardPts(c) === 0 && c.rank !== '7');
+    if (dumpPool.length > 0) {
+      dumpPool.sort((a, b) => (handCounts[a.rank] || 1) - (handCounts[b.rank] || 1));
+      handleAction(cur.seat, { type: 'PLAY', cardId: dumpPool[0].id });
+      return;
+    }
+
+    // Če ima v roki samo še točke (10/A) in sedmice, raje odvrzi točko z večjo verjetnostjo, da jo lahko kasneje pobere, kot da vržeš 7
+    const ptsCards = cur.hand.filter(c => cardPts(c) > 0);
+    const fallback = ptsCards[0] || cur.hand[0];
+    handleAction(cur.seat, { type: 'PLAY', cardId: fallback.id });
   }, 650);
 }
 
@@ -304,6 +426,21 @@ function renderView(V) {
   banner.hidden = !V.roundOver;
   if (V.roundOver) {
     document.getElementById('winnerTitle').textContent = V.winMessage || 'Konec runde!';
+    let revealEl = document.getElementById('lustikReveal');
+    if (!revealEl) {
+      revealEl = document.createElement('div');
+      revealEl.id = 'lustikReveal';
+      document.getElementById('winnerTitle').insertAdjacentElement('afterend', revealEl);
+    }
+    if (V.lustikCards && V.lustikCards.length === 4) {
+      const lbl = V.lustikWinnerName === 'Računalnik' ? 'Računalnikove karte:' : `${V.lustikWinnerName} — karte:`;
+      revealEl.innerHTML = `<div style="font-size:14px;font-weight:700;color:#a7f3d0;margin-bottom:8px;">${lbl}</div>
+        <div style="display:flex;justify-content:center;gap:8px;margin-bottom:4px;">${V.lustikCards.map(c => renderCardHTML(c)).join('')}</div>`;
+      revealEl.hidden = false;
+    } else {
+      revealEl.innerHTML = '';
+      revealEl.hidden = true;
+    }
     document.getElementById('finalScoresText').textContent = V.numPlayers === 4
       ? `Ekipa A: ${V.players.filter(p => p.team === 'A').reduce((s, p) => s + p.points, 0)} t.  |  Ekipa B: ${V.players.filter(p => p.team === 'B').reduce((s, p) => s + p.points, 0)} t.`
       : V.players.map(p => `${p.name}: ${p.points} t.`).join('  |  ');
@@ -326,7 +463,7 @@ function updateSeatList() {
   const lines = [`<div>1. ${myName} (Gostitelj)</div>`];
   for (let s = 1; s < n; s++) {
     const g = guestList.find(x => x.seat === s);
-    lines.push(`<div>${s + 1}. ${g ? g.name + ' (Povezan)' : 'Prosto (AI bot)'}</div>`);
+    lines.push(`<div>${s + 1}. ${g ? g.name + ' (Povezan)' : 'Prosto (Računalnik)'}</div>`);
   }
   document.getElementById('seatList').innerHTML = lines.join('');
 }
